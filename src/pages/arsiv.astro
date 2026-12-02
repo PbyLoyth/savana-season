@@ -372,6 +372,9 @@ const birim: Record<string, string> = { resim: 'görsel', donus: 'dönüş', fil
     position: absolute; inset: 60px 84px 104px; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center; touch-action: pinch-zoom;
   }
+  /* üç gösterim (resim, dönüş, film) aynı hücrede; temel.css'teki img { display: block } hidden'ı ezmesin */
+  .gos-sahne > * { grid-area: 1 / 1; }
+  .gos-sahne > [hidden] { display: none; }
   .gos-resim, .gos-film { width: 100%; height: 100%; object-fit: contain; }
   .gos-sahne[data-tur='donus'] { background: radial-gradient(42% 46% at 50% 60%, #1c1c1e 0%, #000 74%); }
   .gos-donus {
