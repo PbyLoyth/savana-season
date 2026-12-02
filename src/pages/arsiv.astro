@@ -5,45 +5,59 @@ import Taban from '../layouts/Taban.astro';
 import arsiv from '../data/arsiv.json';
 import { yol } from '../data/gorsel.js';
 
-const { bolumler } = arsiv;
+const { donem, kategoriler, bolumler } = arsiv;
 const toplam = bolumler.reduce((t, b) => t + b.sayi, 0);
 const birim: Record<string, string> = { resim: 'görsel', donus: 'dönüş', film: 'film' };
 ---
 <Taban baslik="Arşiv — Savana Season" aciklama="Savana Season arşivi: baştan sona bütün çalışmalar." dizin={false}>
   <header class="a-bas kap">
     <h1 class="marka a-baslik">Arşiv</h1>
-    <p class="harf soluk">21–22 Kasım 2026 · {toplam} çalışma · {bolumler.length} bölüm</p>
+    <p class="harf soluk">{donem} · {toplam} çalışma · {kategoriler.length} kategori</p>
   </header>
 
-  <nav class="a-dizin" aria-label="Bölümler">
-    <div class="a-dizin-ic kap" data-dizin-kap>
-      {bolumler.map((b) => <a class="harf" href={`#${b.id}`} data-dizin={b.id}><span>{b.no}</span>{b.ad}</a>)}
+  <!-- dizin: üst sırada kategoriler, altta görünen kategorinin bölümleri -->
+  <nav class="a-dizin" aria-label="Arşiv dizini">
+    <div class="a-dizin-ic a-kat-sira kap" data-kat-kap>
+      {kategoriler.map((k) => <a href={`#${k.id}`} data-kat={k.id}>{k.ad}<span>{k.sayi}</span></a>)}
+    </div>
+    <div class="a-dizin-ic a-bol-sira kap" data-dizin-kap>
+      {bolumler.map((b) => <a class="harf" href={`#${b.id}`} data-dizin={b.id} data-ait={b.kat}><span>{b.no}</span>{b.ad}</a>)}
     </div>
   </nav>
 
-  {bolumler.map((b) => (
-    <section class="a-bolum kap" id={b.id} aria-labelledby={`${b.id}-ad`}>
-      <header class="a-bolum-bas">
-        <p class="harf soluk">{b.no} · {b.tarih}</p>
-        <h2 class="ekran a-bolum-ad" id={`${b.id}-ad`}>{b.ad}</h2>
-        <p class="soluk a-not">{b.not} <span class="a-sayi">{b.sayi} {birim[b.tur]}</span></p>
-      </header>
-      {b.gruplar.map((g) => (
-        <div class="a-grup">
-          {g.ad && <h3 class="harf soluk a-grup-ad">{g.ad}</h3>}
-          <div class="a-sira">
-            {g.ogeler.map((o) => (
-              <a class={`a-oge a-${o.tur}`} id={o.id} href={yol(o.b)} data-oge data-tur={o.tur}
-                 data-kare={o.kare} data-sutun={o.sutun} style={`--a:${(o.kw / o.kh).toFixed(4)}`}>
-                <img src={yol(o.k)} width={o.kw} height={o.kh} alt={o.ad} loading="lazy" decoding="async" />
-                {o.tur === 'donus' && <span class="a-rozet harf">360°</span>}
-                {o.tur === 'film' && <span class="a-rozet harf">Film</span>}
-              </a>
-            ))}
-          </div>
+  {kategoriler.map((k) => (
+    <div class="a-kat">
+      <header class="a-kat-bas kap" data-kat-bas={k.id}>
+        <div class="a-kat-ic" id={k.id}>
+          <h2 class="ekran a-kat-ad">{k.ad}</h2>
+          <p class="soluk a-not">{k.not} <span class="a-sayi">{k.sayi} çalışma · {k.bolum} bölüm</span></p>
         </div>
+      </header>
+      {bolumler.filter((b) => b.kat === k.id).map((b) => (
+        <section class="a-bolum kap" id={b.id} data-ait={b.kat} aria-labelledby={`${b.id}-ad`}>
+          <header class="a-bolum-bas">
+            <p class="harf soluk">{b.no} · {b.tarih}</p>
+            <h3 class="ekran a-bolum-ad" id={`${b.id}-ad`}>{b.ad}</h3>
+            <p class="soluk a-not">{b.not} <span class="a-sayi">{b.sayi} {birim[b.tur]}</span></p>
+          </header>
+          {b.gruplar.map((g) => (
+            <div class="a-grup">
+              {g.ad && <h4 class="harf soluk a-grup-ad">{g.ad}</h4>}
+              <div class="a-sira">
+                {g.ogeler.map((o) => (
+                  <a class={`a-oge a-${o.tur}`} id={o.id} href={yol(o.b)} data-oge data-tur={o.tur}
+                     data-kare={o.kare} data-sutun={o.sutun} style={`--a:${(o.kw / o.kh).toFixed(4)}`}>
+                    <img src={yol(o.k)} width={o.kw} height={o.kh} alt={o.ad} loading="lazy" decoding="async" />
+                    {o.tur === 'donus' && <span class="a-rozet harf">360°</span>}
+                    {o.tur === 'film' && <span class="a-rozet harf">Film</span>}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
       ))}
-    </section>
+    </div>
   ))}
 
   <dialog class="gos" id="gosterici" aria-label="Arşiv">
@@ -251,39 +265,77 @@ const birim: Record<string, string> = { resim: 'görsel', donus: 'dönüş', fil
   hashAc();
   addEventListener('hashchange', () => { if (!dlg.open) hashAc(); });
 
-  // bölüm dizini: görünen bölümü işaretle, şeridi ona kaydır
+  // dizin: görünen kategoriyi ve bölümü işaretle; alt sırada yalnız o kategorinin bölümleri, şeritler ona kayar
+  const katKap = document.querySelector<HTMLElement>('[data-kat-kap]')!;
   const dizinKap = document.querySelector<HTMLElement>('[data-dizin-kap]')!;
+  const katlar = new Map([...document.querySelectorAll<HTMLElement>('[data-kat]')].map((a) => [a.dataset.kat!, a]));
   const dizin = new Map([...document.querySelectorAll<HTMLElement>('[data-dizin]')].map((a) => [a.dataset.dizin!, a]));
+  const ortala = (kap: HTMLElement, a: HTMLElement) =>
+    kap.scrollTo({ left: a.offsetLeft - kap.clientWidth / 2 + a.clientWidth / 2, behavior: azalt ? 'auto' : 'smooth' });
+  let etkinKat = '';
+  function katSec(id: string) {
+    if (!katlar.has(id) || id === etkinKat) return;
+    etkinKat = id;
+    for (const [k, a] of katlar) a.classList.toggle('etkin', k === id);
+    for (const a of dizin.values()) a.hidden = a.dataset.ait !== id;
+    ortala(katKap, katlar.get(id)!);
+  }
+  katSec(katlar.keys().next().value!);
   const gozcu = new IntersectionObserver((es) => {
     for (const e of es) {
       if (!e.isIntersecting) continue;
+      const el = e.target as HTMLElement;
+      if (el.dataset.katBas) { katSec(el.dataset.katBas); continue; }
+      katSec(el.dataset.ait!);
       for (const a of dizin.values()) a.classList.remove('etkin');
-      const a = dizin.get(e.target.id);
+      const a = dizin.get(el.id);
       if (!a) continue;
       a.classList.add('etkin');
-      dizinKap.scrollTo({ left: a.offsetLeft - dizinKap.clientWidth / 2 + a.clientWidth / 2, behavior: azalt ? 'auto' : 'smooth' });
+      ortala(dizinKap, a);
     }
   }, { rootMargin: '-35% 0px -60% 0px' });
-  document.querySelectorAll('.a-bolum').forEach((s) => gozcu.observe(s));
+  document.querySelectorAll('.a-bolum, [data-kat-bas]').forEach((s) => gozcu.observe(s));
 </script>
 
 <style>
   .a-bas { display: grid; justify-items: center; gap: 14px; text-align: center; padding-block: clamp(56px, 9vw, 120px) clamp(36px, 5vw, 64px); }
   .a-baslik { font-size: clamp(64px, 10vw, 140px); }
 
-  /* bölüm dizini: üst şeridin altında yapışık, yana kayar */
+  /* dizin: üst şeridin altında yapışık; iki sıra (kategoriler, bölümler), ikisi de yana kayar */
+  :global(:root) { --dizin: 88px; }
   .a-dizin {
-    position: sticky; top: var(--ust); z-index: 20;
+    position: sticky; top: var(--ust); z-index: 20; height: var(--dizin);
     background: rgb(0 0 0 / 0.86); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
     border-block: 1px solid var(--cizgi);
   }
-  .a-dizin-ic { display: flex; gap: 26px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; padding-block: 13px; }
+  .a-dizin-ic {
+    position: relative; display: flex; align-items: center; gap: 26px; overflow-x: auto;
+    scrollbar-width: none; white-space: nowrap;
+  }
   .a-dizin-ic::-webkit-scrollbar { display: none; }
   .a-dizin a { color: var(--soluk); transition: color .2s; }
-  .a-dizin a span { margin-right: 8px; opacity: .55; }
   .a-dizin a:hover, .a-dizin a.etkin { color: var(--yazi); }
+  .a-kat-sira { height: 46px; gap: 30px; }
+  .a-kat-sira a { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .a-kat-sira a span { margin-left: 7px; font-size: 11px; font-weight: 500; letter-spacing: 0; opacity: .5; }
+  .a-bol-sira { height: 40px; }
+  .a-bol-sira a span { margin-right: 8px; opacity: .55; }
+  @media (max-width: 720px) {
+    .a-kat-sira { gap: 22px; }
+    .a-kat-sira a { font-size: 14px; }
+  }
 
-  .a-bolum { padding-top: clamp(64px, 8vw, 112px); scroll-margin-top: calc(var(--ust) + 24px); }
+  /* kategori: büyük başlık, üstünde ince çizgi */
+  .a-kat-bas { padding-top: clamp(72px, 9vw, 128px); }
+  .a-kat-ic {
+    display: grid; gap: 12px; padding-top: 26px; border-top: 1px solid var(--cizgi);
+    scroll-margin-top: calc(var(--ust) + var(--dizin) + 28px);
+  }
+  .a-kat-ad { font-size: clamp(40px, 5.6vw, 76px); }
+  .a-kat-ic .a-not { max-width: 70ch; }
+  .a-kat-bas + .a-bolum { padding-top: clamp(40px, 5vw, 64px); }
+
+  .a-bolum { padding-top: clamp(64px, 8vw, 112px); scroll-margin-top: calc(var(--ust) + var(--dizin) + 24px); }
   .a-bolum-bas { display: grid; gap: 8px; max-width: 70ch; margin-bottom: 28px; }
   .a-bolum-ad { font-size: clamp(26px, 3vw, 40px); }
   .a-not { font-size: 15px; }
@@ -299,7 +351,7 @@ const birim: Record<string, string> = { resim: 'görsel', donus: 'dönüş', fil
   .a-oge {
     position: relative; overflow: hidden; background: #0b0b0b;
     flex: calc(var(--a) * 1000) 1 calc(var(--a) * var(--h));
-    scroll-margin-top: calc(var(--ust) + 72px);
+    scroll-margin-top: calc(var(--ust) + var(--dizin) + 48px);
   }
   .a-oge img { width: 100%; height: auto; aspect-ratio: var(--a); object-fit: cover; transition: opacity .35s var(--yavas); }
   .a-oge:hover img { opacity: .72; }
@@ -315,7 +367,11 @@ const birim: Record<string, string> = { resim: 'görsel', donus: 'dönüş', fil
     margin: 0; padding: 0; border: 0; background: #000; color: var(--yazi); overflow: hidden;
   }
   .gos::backdrop { background: #000; }
-  .gos-sahne { position: absolute; inset: 60px 84px 104px; display: grid; place-items: center; touch-action: pinch-zoom; }
+  /* iz tam sahne boyunda: auto iz uzun görselde büyüyüp sahneden taşıyordu */
+  .gos-sahne {
+    position: absolute; inset: 60px 84px 104px; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center; touch-action: pinch-zoom;
+  }
   .gos-resim, .gos-film { width: 100%; height: 100%; object-fit: contain; }
   .gos-sahne[data-tur='donus'] { background: radial-gradient(42% 46% at 50% 60%, #1c1c1e 0%, #000 74%); }
   .gos-donus {
@@ -335,7 +391,10 @@ const birim: Record<string, string> = { resim: 'görsel', donus: 'dönüş', fil
     padding: 12px var(--kenar) calc(16px + env(safe-area-inset-bottom));
     display: grid; grid-template-columns: 56px 1fr 56px; align-items: center;
   }
-  .gos-bilgi { display: grid; justify-items: center; gap: 4px; text-align: center; min-width: 0; }
+  /* oklar geniş ekranda sabit konumlu (ızgaranın dışında); bilgi yine orta sütunda kalsın */
+  .gos-bilgi { grid-column: 2; display: grid; justify-items: center; gap: 4px; text-align: center; min-width: 0; }
+  .gos-onceki { grid-column: 1; }
+  .gos-sonraki { grid-column: 3; }
   .gos-ad { font-size: 15px; }
   .gos-ok { width: 56px; height: 56px; display: grid; place-items: center; color: var(--soluk); transition: color .2s; }
   .gos-ok:hover { color: var(--yazi); }

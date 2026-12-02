@@ -3,8 +3,11 @@
 //   görsel: <bölüm>/<ad>.webp (uzun kenar en çok 1600) ve <ad>-k.webp (ızgara, yükseklik 360)
 //   dönüş:  donus/<ad>.webp (24 ya da 48 karelik şerit, saydam) ve <ad>-k.webp (ilk kare)
 //   film:   film/<ad>.mp4 ve <ad>-k.webp (afiş)
+// Bölümler kategorilere ayrılır (KATEGORILER); sayfada bu sırayla, kategori başlıkları altında durur.
+// Yeni işlerde klasör taranmaz, açık liste verilir ([dosya, başlık]): yanlarında referans fotoğrafları ve
+// karşılaştırmalar duruyor, onlar arşive girmez.
 // Yalnız kaynağı yeni olanlar yeniden yazılır; artık kaynağı olmayan çıktılar silinir.
-// kullanım: node tools/arsiv.mjs        (kök değişirse: TASARIM_KOK=... node tools/arsiv.mjs)
+// kullanım: node tools/arsiv.mjs        (kök değişirse: TASARIM_KOK=... PROJE_KOK=... node tools/arsiv.mjs)
 import sharp from 'sharp';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -12,10 +15,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const T = process.env.TASARIM_KOK ?? 'C:/projects/beton-obje/tasarim';
-const R = `${T}/renderlar`, G = `${T}/giyim`, K = `${T}/arsiv-kaynak`;
+const R = `${T}/renderlar`, G = `${T}/giyim`, K = `${T}/arsiv-kaynak`, KL = `${T}/kalip`;
+const P = process.env.PROJE_KOK ?? 'C:/projects';
+const KM = `${P}/kemik-mikrofon`, KK = `${P}/motive-mikrofon`;
 const CIKTI = 'public/arsiv';
+const DONEM = '21 Kasım – 1 Aralık 2026';
 // giris-tablo ve giris-*-son: girişteki 19. yüzyıl tablosu (bizim işimiz değil)
-const HARIC = [/-4k$/, /^giris-tablo/, /^giris-(yatay|dikey)-son$/, /onizleme/, /@2x$/, /-maske$/];
+// karsilastir/olcum/ust_uste/analiz/ref_: referans fotoğrafı içeren karşılaştırma ve ölçüm görselleri
+const HARIC = [/-4k$/, /^giris-tablo/, /^giris-(yatay|dikey)-son$/, /onizleme/, /@2x$/, /-maske$/,
+  /karsilastir|olcum|ust_uste|analiz|^ref_/];
 // Rötuş: bazı görsellerde model köşeye uydurma marka yazısı koymuş; çevresindeki zeminle doldurulur.
 // [yön, x0, y0, x1, y1] (0-1). dikey: üst ve alt komşu satır arası, yatay: sol ve sağ komşu sütun arası.
 const ROTUS = {
@@ -26,50 +34,135 @@ const ROTUS = {
   'atolye/donati-2': [['yatay', 0.48, 0.924, 0.531, 0.946], ['yatay', 0.60, 0.906, 0.646, 0.931]],
 };
 
+const KATEGORILER = [
+  { id: 'k-beton', ad: 'Beton objeler', not: 'Tepsi, tabla ve küllük. 3B baskı modelden silikon kalıp, kalıptan beton.' },
+  { id: 'k-mikrofon', ad: 'Mikrofon tutucular', not: 'Mikrofona takılan bayraklar: 3B baskı plaka ve yarık bilezik.' },
+  { id: 'k-koleksiyon', ad: 'Koleksiyon 01', not: 'Liman, Katedral ve Fabrika. İlk çizimlerden vizyona.' },
+  { id: 'k-giyim', ad: 'Giyim', not: 'Desenler, çizimler, fotoğraflar ve Seri 2.' },
+  { id: 'k-giris', ad: 'Giriş ve mühür', not: 'Sitenin giriş sahnesi, mühür ve giriş filmi.' },
+];
+
+// tabla çekimleri: altı renk grubu, her renk açıdan ve tepeden, iki logo yakın çekimi, pano
+const RENKLER = [['asfalt', 'Asfalt'], ['kaldirim', 'Kaldırım'], ['adacayi', 'Adaçayı'], ['bogaz', 'Boğaz'], ['simit', 'Simit'], ['zeytin', 'Zeytin']];
+const cekimler = (kl) => [
+  ['grup', 'Altı renk'],
+  ...RENKLER.map(([r, a]) => [`aci_${r}`, `${a} · açı`]),
+  ...RENKLER.map(([r, a]) => [`ust_${r}`, `${a} · tepeden`]),
+  ['detay_asfalt', 'Asfalt · logo'], ['detay_kaldirim', 'Kaldırım · logo'], ['pano_son', 'Pano'],
+].map(([d, b]) => [kl ? `${kl}/${d}.jpg` : `${d}.jpg`, b]);
+const gorunus = (v, ekler = []) => [[`${v}_aci.png`, 'Açı'], [`${v}_ust.png`, 'Tepeden'], [`${v}_arka.png`, 'Arka'], ...ekler];
+
 const BOLUMLER = [
-  { id: 'liman', ad: 'Liman · ilk çizimler', tarih: '21 Kasım 2026',
+  // ---- Beton objeler ----
+  { id: 'karo', kat: 'k-beton', ad: 'Karo tepsi · kalıp', tarih: '25 Kasım 2026',
+    not: 'Karo derzli tepsinin kalıbı, 203 × 165 × 38 mm. İlk sürüm doğrudan beton kalıbı; ikincisi 3B baskı ana model ve silikon kalıp.',
+    gruplar: [
+      { ad: 'Silikon ana kalıp', on: 'silikon', kaynak: `${KL}/karo-tepsi/cikti/onizleme`, dosyalar: [
+        ['karo_silikon_ana_kalip_pano.png', 'Pano'], ['1_patlatilmis.png', 'Parçalar'], ['2_kesit.png', 'Kesit'],
+        ['3_silikon_kalip.png', 'Silikon kalıp'], ['4_baski_yerlesimi.png', 'Baskı yerleşimi'], ['5_model_kose.png', 'Model · köşe'],
+        ['6_beton_tepsi.png', 'Beton tepsi']] },
+      { ad: 'İlk sürüm · beton kalıbı', on: 'v1', kaynak: `${KL}/karo-tepsi/arsiv/beton-kalibi-v1/cikti/onizleme`, dosyalar: [
+        ['karo_tepsi_kalip_pano.png', 'Pano'], ['1_patlatilmis.png', 'Parçalar'], ['2_kesit.png', 'Kesit'], ['3_dokum_on.png', 'Döküm · ön'],
+        ['4_dokum_ust.png', 'Döküm · üst'], ['5_baski_yerlesimi.png', 'Baskı yerleşimi'], ['6_kalip_ic_kose.png', 'Kalıp · iç köşe'],
+        ['7_dokum_kose.png', 'Döküm · köşe']] },
+    ] },
+  { id: 'sokak', kat: 'k-beton', ad: 'Sokak tabla', tarih: '30 Kasım – 1 Aralık 2026',
+    not: 'Karo derzli çakmak tablası, 178 × 127 × 38 mm. Altı renk; grafiti havuzun içinde, kemik logo alt sırada gömme.',
+    gruplar: [
+      { on: 'son', kaynak: `${KL}/sokak-tabla/renderlar/son`, dosyalar: cekimler() },
+      { ad: 'Grafiti', on: 'grafiti', kaynak: `${KL}/sokak-tabla/grafiti`, dosyalar: [['pano.png', 'Grafiti panosu']] },
+      { ad: 'İkinci tur · grafiti dış yüzde', on: 'tur2', kaynak: `${KL}/sokak-tabla/renderlar/onizleme`, dosyalar: [
+        ['grup_on.png', 'Altı renk'], ['aci_bogaz_on.png', 'Boğaz · açı'], ['aci_simit_on.png', 'Simit · açı'], ['aci_zeytin_on.png', 'Zeytin · açı'],
+        ['ust_asfalt_on.png', 'Asfalt · tepeden'], ['ust_kaldirim_on.png', 'Kaldırım · tepeden'], ['ust_adacayi_on.png', 'Adaçayı · tepeden'],
+        ['detay_kaldirim_on.png', 'Kaldırım · logo'], ['pano_on.png', 'Pano'], ['pano_on2.png', 'Pano · 2']] },
+      { ad: 'Şekil', on: 'sekil', kaynak: `${KL}/sokak-tabla/onizleme`, dosyalar: [['aci_acik.png', 'Açı'], ['ust_acik.png', 'Tepeden']] },
+    ] },
+  { id: 'meydan', kat: 'k-beton', ad: 'Meydan tabla', tarih: '1 Aralık 2026',
+    not: 'Tek havuzlu karo derzli tabla, 203 × 165 × 38 mm. Sokak tablanın altı rengi ve grafiti dili.',
+    gruplar: [
+      { on: 'son', kaynak: `${KL}/meydan-tabla/renderlar/son`, dosyalar: cekimler() },
+      { ad: 'Grafiti', on: 'grafiti', kaynak: `${KL}/meydan-tabla/grafiti`, dosyalar: [['pano.png', 'Grafiti panosu']] },
+      { ad: 'Şekil', on: 'sekil', kaynak: `${KL}/meydan-tabla/cikti`, dosyalar: [['aci_gri.png', 'Açı'], ['ust_gri.png', 'Tepeden']] },
+    ] },
+  { id: 'rampa', kat: 'k-beton', ad: 'Rampa küllük', tarih: '1 Aralık 2026',
+    not: 'Kaykay parkı küllük, 136 × 102 × 35 mm: merdiven, kaldırım, quarter pipe ve koping. Her ölçü 17 mm karonun katı. Prototip: önce şekil, renk sonra.',
+    gruplar: [
+      { ad: 'v5 · rampa ve gerçekçi bitişler', on: 'v5', kaynak: `${KL}/rampa-kul/onizleme`, dosyalar: gorunus('v5', [
+        ['v5_yakin1.png', 'Yakın · merdiven'], ['v5_yakin2.png', 'Yakın · koping ucu'], ['v5_yakin3.png', 'Yakın · dış köşe']]) },
+      { ad: 'v4 · 17 mm karo modülü', on: 'v4', kaynak: `${KL}/rampa-kul/onizleme`, dosyalar: gorunus('v4', [
+        ['v4_yakin1.png', 'Yakın · merdiven'], ['v4_yakin2.png', 'Yakın · uç köşe ve yuva']]) },
+      { ad: 'v3 · işçilik', on: 'v3', kaynak: `${KL}/rampa-kul/onizleme`, dosyalar: gorunus('v3', [
+        ['v3_yakin1.png', 'Yakın · merdiven'], ['v3_yakin2.png', 'Yakın · uç köşe ve yuva']]) },
+      { ad: 'v2 · sadeleşme', on: 'v2', kaynak: `${KL}/rampa-kul/onizleme`, dosyalar: gorunus('v2') },
+      { ad: 'v1 · ilk şekil ve renk', on: 'v1', kaynak: `${KL}/rampa-kul`, dosyalar: [
+        ['onizleme/aci_gri.png', 'Gri · açı'], ['onizleme/ust_gri.png', 'Gri · tepeden'], ...cekimler('renderlar/son'),
+        ['grafiti/pano.png', 'Grafiti panosu']] },
+      { ad: 'İlk öneri · Avlu', on: 'avlu', kaynak: `${KL}/avlu-tabla`, dosyalar: [
+        ['onizleme/aci_gri.png', 'Açı'], ['onizleme/ust_gri.png', 'Tepeden'], ['eskiz/bobrek_eskiz.png', 'Havuz eskizi'],
+        ['eskiz/bobrek_eskiz2.png', 'Havuz eskizi · 2']] },
+    ] },
+  // ---- Mikrofon tutucular ----
+  { id: 'kemik-x', kat: 'k-mikrofon', ad: 'Kemik X', tarih: '30 Kasım 2026',
+    not: 'Çapraz kemik plaka: SAVANA / SEASON, ortada yıldız, başlar 15° geride. Yarık bilezik mikrofona takılır, kama plakanın arkasına oturur. Bugünkü logo bu plakadan çıktı.',
+    gruplar: [
+      { on: 'son', kaynak: `${KM}/onizleme`, dosyalar: [['03_on_180.png', 'Ön'], ['04_montaj.png', 'Mikrofonda'],
+        ['05_arka_bilezik.png', 'Arka · bilezik'], ['06_baski_yerlesimi.png', 'Baskı yerleşimi']] },
+      { ad: 'Logo', on: 'logo', kaynak: KM, dosyalar: [['logo/pano-v10.png', 'Pano'], ['logo/savana-season-kemik-v10.png', 'Logo'],
+        ['onizleme/08_logo_v9_v10.png', 'v9 ve v10']] },
+    ] },
+  { id: 'kalp', kat: 'k-mikrofon', ad: 'Kalp', tarih: '30 Kasım 2026',
+    not: 'Kalp logolu plaka, iki renk baskı: siyah zemin, pembe logo. İkinci sürümde kırık kırmızı kalp ve mikrofonu saran 20° kıvrım.',
+    gruplar: [
+      { ad: 'İlk sürüm', on: 'v1', kaynak: `${KK}/onizleme`, dosyalar: [['00_pano.png', 'Pano'], ['03_on_180.png', 'Ön'],
+        ['04_montaj.png', 'Mikrofonda'], ['05_arka_bilezik.png', 'Arka · bilezik'], ['06_baski_yerlesimi.png', 'Baskı yerleşimi']] },
+      { ad: 'İkinci sürüm · kıvrık ve kırık kalp', on: 'v2', kaynak: `${KK}/onizleme`, dosyalar: [['13_pano_v2.png', 'Pano'],
+        ['09_v1_egik_montaj.png', 'Kıvrık · mikrofonda'], ['10_v2_kirik_montaj.png', 'Kırık kalp · mikrofonda'],
+        ['11_v2_kirik_on.png', 'Kırık kalp · ön'], ['12_ust_sarma.png', 'Üstten · kıvrım']] },
+    ] },
+  // ---- Koleksiyon 01 ----
+  { id: 'liman', kat: 'k-koleksiyon', ad: 'Liman · ilk çizimler', tarih: '21 Kasım 2026',
     not: 'İlk modeller. Tetrapod, keson, iskele babası, silo, rıhtım, antifer ve fener.',
     gruplar: [{ kaynak: [R] }] },
-  { id: 'beyaz-beton', ad: 'Beyaz beton', tarih: '21 Kasım 2026',
+  { id: 'beyaz-beton', kat: 'k-koleksiyon', ad: 'Beyaz beton', tarih: '21 Kasım 2026',
     not: 'Tuz beyazı beton, koyu harçlı karo derzi. Kaba beton zeminde stüdyo çekimleri.',
     gruplar: [{ kaynak: [`${R}/foto`] }] },
-  { id: 'yuzeyler', ad: 'Yüzeyler', tarih: '21 Kasım 2026',
+  { id: 'yuzeyler', kat: 'k-koleksiyon', ad: 'Yüzeyler', tarih: '21 Kasım 2026',
     not: 'Aynı parçalar, altı yüzey: Tuz, Tuz-biber, İşaret, Renk, Serpinti, Su hattı.',
     gruplar: [{ kaynak: [`${R}/kaplama`] }] },
-  { id: 'ilk-vitrin', ad: 'İlk vitrin', tarih: '21 Kasım 2026',
+  { id: 'ilk-vitrin', kat: 'k-koleksiyon', ad: 'İlk vitrin', tarih: '21 Kasım 2026',
     not: 'İlk vitrinin bütün görselleri: her parça, her yüzey, iki açıdan.',
     gruplar: [{ kaynak: [`${R}/site`] }] },
-  { id: 'kullanim', ad: 'Kullanım', tarih: '21 Kasım 2026',
+  { id: 'kullanim', kat: 'k-koleksiyon', ad: 'Kullanım', tarih: '21 Kasım 2026',
     not: 'Masada, rafta, gece ışığında. Her sahne başka bir zeminde.',
     gruplar: [{ kaynak: [`${R}/kullanim-web`] }] },
-  { id: 'katedral', ad: 'Katedral ve Grafit', tarih: '22 Kasım 2026',
+  { id: 'katedral', kat: 'k-koleksiyon', ad: 'Katedral ve Grafit', tarih: '22 Kasım 2026',
     not: 'Beş gotik parça ve Grafit: koyu, lüks gri beton.',
     gruplar: [{ kaynak: [`${R}/katedral-web`, `${R}/site2-web`] }] },
-  { id: 'donus', ad: 'Stüdyo dönüşleri', tarih: '22 Kasım 2026', tur: 'donus',
+  { id: 'donus', kat: 'k-koleksiyon', ad: 'Stüdyo dönüşleri', tarih: '22 Kasım 2026', tur: 'donus',
     not: 'Her parça, her yüzey, kendi ekseninde. Sürükle, döndür.',
     gruplar: 'donus' },
-  { id: 'renk-krom', ad: 'Renk ve Krom', tarih: '22 Kasım 2026',
+  { id: 'renk-krom', kat: 'k-koleksiyon', ad: 'Renk ve Krom', tarih: '22 Kasım 2026',
     not: 'Her parçaya kendi rengi; lansman için Krom.',
     gruplar: [{ kaynak: [`${R}/site3-web`] }] },
-  { id: 'atolye', ad: 'Atölye ve Fabrika', tarih: '22 Kasım 2026',
+  { id: 'atolye', kat: 'k-koleksiyon', ad: 'Atölye ve Fabrika', tarih: '22 Kasım 2026',
     not: 'Döküm, kesim, kazıma. Fabrika serisinin ilk taslakları.',
     gruplar: [{ kaynak: [`${R}/konsept`] }] },
-  { id: 'vizyon', ad: 'Vizyon', tarih: '22 Kasım 2026',
+  { id: 'vizyon', kat: 'k-koleksiyon', ad: 'Vizyon', tarih: '22 Kasım 2026',
     not: 'Yalnız beton, yalnız çelik. On yedi nesne ve üç kampanya.',
     gruplar: [{ kaynak: [`${R}/vizyon`] }] },
-  { id: 'giris', ad: 'Giriş ve mühür', tarih: '22 Kasım 2026',
+  { id: 'giris', kat: 'k-giris', ad: 'Giriş ve mühür', tarih: '22 Kasım 2026',
     not: 'Giriş sahnesi, yanan haç mührü ve V2 parçaları; bütün denemeler.',
     gruplar: [5, 6, 7, 8].map((n) => ({ ad: `${n}. tur`, on: `t${n}`, kaynak: [`${R}/tur${n}`] })) },
-  { id: 'film', ad: 'Giriş filmi', tarih: '22 Kasım 2026', tur: 'film',
+  { id: 'film', kat: 'k-giris', ad: 'Giriş filmi', tarih: '22 Kasım 2026', tur: 'film',
     not: 'Mum ışığında giriş döngüsü, ilk denemeden son hâline.',
     gruplar: 'film' },
-  { id: 'giyim-cizim', ad: 'Giyim · çizimler', tarih: '22 Kasım 2026',
+  { id: 'giyim-cizim', kat: 'k-giyim', ad: 'Giyim · çizimler', tarih: '22 Kasım 2026',
     not: 'İlk desenler, çizimler ve ayrıntılar.',
     gruplar: [{ ad: 'Desenler', kaynak: [`${G}/desen`] }, { ad: 'Çizimler', kaynak: [`${G}/cizim`] }, { ad: 'Ayrıntılar', kaynak: [`${G}/detay`] }] },
-  { id: 'giyim-foto', ad: 'Giyim · fotoğraflar', tarih: '22 Kasım 2026',
+  { id: 'giyim-foto', kat: 'k-giyim', ad: 'Giyim · fotoğraflar', tarih: '22 Kasım 2026',
     not: 'Boxer ve şortların ilk fotoğrafları, ardından ikinci seri.',
     gruplar: [{ kaynak: [`${G}/foto`] }] },
-  { id: 'giyim-seri2', ad: 'Giyim · Seri 2', tarih: '22 Kasım 2026',
+  { id: 'giyim-seri2', kat: 'k-giyim', ad: 'Giyim · Seri 2', tarih: '22 Kasım 2026',
     not: 'Boxer, şort, motokros forması ve arazi kaskı.',
     gruplar: [{ kaynak: [`${G}/seri2/foto`] }] },
 ];
@@ -141,6 +234,18 @@ function liste(klasor, uzanti = gorselMi) {
   if (!existsSync(klasor)) { console.warn('YOK', klasor); return []; }
   return readdirSync(klasor).filter((f) => uzanti(f) && statSync(join(klasor, f)).isFile());
 }
+// açık liste: [dosya, başlık]; dosya grubun kaynak klasörüne göre ya da tam yol. HARIC burada da geçerli.
+function acikListe(g) {
+  return g.dosyalar.flatMap(([yol, baslik]) => {
+    const tam = /^[A-Za-z]:\//.test(yol) ? yol : `${g.kaynak}/${yol}`;
+    const i = tam.lastIndexOf('/');
+    const d = { kl: tam.slice(0, i), dosya: tam.slice(i + 1), baslik };
+    d.kok = kok(d.dosya);
+    if (!existsSync(tam)) { console.warn('YOK', tam); return []; }
+    if (HARIC.some((r) => r.test(d.kok))) { console.warn('HARİÇ', tam); return []; }
+    return [d];
+  });
+}
 function hedefYol(...p) {
   const y = join(CIKTI, ...p).replace(/\\/g, '/');
   mkdirSync(y.slice(0, y.lastIndexOf('/')), { recursive: true });
@@ -197,7 +302,7 @@ async function havuz(isler, n) {
 
 // ---- bölümleri kur ----
 const sonuc = [];
-for (const [i, bol] of BOLUMLER.entries()) {
+for (const bol of BOLUMLER) {
   let gruplar = [];
   if (bol.gruplar === 'donus') {
     // kapak dönüşleri (48 kare) önde, sonra parça parça; her grubun içinde yüzey sırası
@@ -244,7 +349,8 @@ for (const [i, bol] of BOLUMLER.entries()) {
     gruplar = [{ ad: null, ogeler }];
   } else {
     for (const g of bol.gruplar) {
-      const dosyalar = g.kaynak.flatMap((kl) => liste(kl).map((f) => ({ kl, dosya: f, kok: kok(f) })))
+      const acik = Array.isArray(g.dosyalar);
+      const dosyalar = acik ? acikListe(g) : g.kaynak.flatMap((kl) => liste(kl).map((f) => ({ kl, dosya: f, kok: kok(f) })))
         .filter((d) => !HARIC.some((r) => r.test(d.kok)))
         .sort(karsilastir);
       const say = new Map();
@@ -252,7 +358,7 @@ for (const [i, bol] of BOLUMLER.entries()) {
       const sayac = new Map();
       const isler = [];
       for (const d of dosyalar) {
-        let ad = d.kok, baslik = etiket(d.kok);
+        let ad = acik ? d.kok.toLowerCase().replace(/[^a-z0-9]+/g, '-') : d.kok, baslik = d.baslik ?? etiket(d.kok);
         if (say.get(d.kok) > 1) {
           const n = (sayac.get(d.kok) ?? 0) + 1;
           sayac.set(d.kok, n);
@@ -268,9 +374,22 @@ for (const [i, bol] of BOLUMLER.entries()) {
   }
   const sayi = gruplar.reduce((t, g) => t + g.ogeler.length, 0);
   for (const g of gruplar) for (const o of g.ogeler) delete o.s;
-  sonuc.push({ id: bol.id, no: String(i + 1).padStart(2, '0'), ad: bol.ad, tarih: bol.tarih, not: bol.not, tur: bol.tur ?? 'resim', sayi, gruplar });
-  console.log(`${String(i + 1).padStart(2, '0')} ${bol.ad}: ${sayi}`);
+  sonuc.push({ id: bol.id, kat: bol.kat, ad: bol.ad, tarih: bol.tarih, not: bol.not, tur: bol.tur ?? 'resim', sayi, gruplar });
+  console.log(`${bol.kat} · ${bol.ad}: ${sayi}`);
 }
+
+// kategori sırasına diz (kategori içinde tanım sırası), sonra numarala
+const ksira = (b) => {
+  const i = KATEGORILER.findIndex((k) => k.id === b.kat);
+  if (i < 0) throw new Error(`kategorisi olmayan bölüm: ${b.id}`);
+  return i;
+};
+sonuc.sort((a, b) => ksira(a) - ksira(b));
+sonuc.forEach((b, i) => { b.no = String(i + 1).padStart(2, '0'); });
+const kategoriler = KATEGORILER.map((k) => {
+  const bs = sonuc.filter((b) => b.kat === k.id);
+  return { ...k, bolum: bs.length, sayi: bs.reduce((t, b) => t + b.sayi, 0) };
+});
 
 // artık kaynağı olmayan çıktıları sil
 function supur(kl) {
@@ -282,6 +401,6 @@ function supur(kl) {
 }
 supur(CIKTI);
 
-writeFileSync('src/data/arsiv.json', JSON.stringify({ bolumler: sonuc }));
+writeFileSync('src/data/arsiv.json', JSON.stringify({ donem: DONEM, kategoriler, bolumler: sonuc }));
 const toplam = sonuc.reduce((t, b) => t + b.sayi, 0);
 console.log(`ARŞİV ${toplam} öğe, ${yeni} yeni dosya`);
